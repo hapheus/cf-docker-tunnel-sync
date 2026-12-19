@@ -20,7 +20,7 @@ Examples 01–04 use fixed container names and the default network `cf-tunnel-ne
 
 ## Connector startup
 
-Every gateway shares `/etc/cloudflared/token` between the synchronizer and connector. The connector mounts it read-only and runs with `--token-file /etc/cloudflared/token`; you do not copy a token manually. The synchronizer uses file mode `0640` and directory mode `0750` with group ID `65532` so the nonroot connector can read the token. Existing token volumes are repaired automatically.
+Every gateway shares `/etc/cloudflared/token` between the synchronizer and connector. The connector mounts it read-only and runs with `--token-file /etc/cloudflared/token`; you do not copy a token manually. The synchronizer uses file mode `0400` and directory mode `0700`, both owned by user ID `65532` so the nonroot connector can read the token. Existing token volumes are repaired automatically.
 
 These example Compose healthchecks require both a nonempty token file and a successful local `/health` request before Compose starts the connector. This is stronger than the image's default healthcheck, but does not establish a successful remote sync or origin reachability. Review logs and public application responses after startup.
 

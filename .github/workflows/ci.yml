@@ -135,6 +135,41 @@ jobs:
             exit 1
           fi
 
+      - name: Test tunnel token access as the nonroot connector
+        run: |
+          TOKEN_VOLUME=$(docker volume create)
+          trap 'docker volume rm "$TOKEN_VOLUME"' EXIT
+          docker run --rm -v "$TOKEN_VOLUME:/etc/cloudflared" cf-tunnel-sync:test python -c '
+          from pathlib import Path
+          from tunnel_sync.adapters.connector import FileTokenStore
+          path = Path("/etc/cloudflared/token")
+          path.write_text("dummy-token")
+          path.chmod(0o600)
+          path.parent.chmod(0o700)
+          store = FileTokenStore()
+          assert store.read() == ""
+          store.write("dummy-token")
+          assert store.read() == "dummy-token"
+          assert path.stat().st_uid == path.parent.stat().st_uid == 65532
+          '
+          docker run --rm --user 65532:65532 -v "$TOKEN_VOLUME:/etc/cloudflared:ro" cf-tunnel-sync:test python -c '
+          from pathlib import Path
+          import stat
+          path = Path("/etc/cloudflared/token")
+          assert path.read_text() == "dummy-token"
+          assert stat.S_IMODE(path.stat().st_mode) == 0o400
+          assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+          '
+          docker run --rm --user 65533:65533 -v "$TOKEN_VOLUME:/etc/cloudflared:ro" cf-tunnel-sync:test python -c '
+          from pathlib import Path
+          try:
+              Path("/etc/cloudflared/token").read_text()
+          except PermissionError:
+              pass
+          else:
+              raise AssertionError("An unrelated user can read the tunnel token")
+          '
+
       - name: Test cf-tunnel-sync Container Boot & Health
         run: |
           mkdir -p /tmp/cloudflared-token
