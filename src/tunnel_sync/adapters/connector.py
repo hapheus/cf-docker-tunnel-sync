@@ -1,38 +1,52 @@
 """Filesystem token storage and Docker connector activation."""
 
-import logging
 import os
-
-logger = logging.getLogger("cf-tunnel-sync")
+import stat
+import tempfile
 
 
 class FileTokenStore:
-    def __init__(self, path: str = "/etc/cloudflared/token"):
+    # The official cloudflared image runs as distroless nonroot (UID 65532).
+    def __init__(self, path: str = "/etc/cloudflared/token", *, connector_uid: int = 65532):
         self.path = path
+        self.connector_uid = connector_uid
 
     def read(self) -> str:
-        if not os.path.exists(self.path):
+        parent = os.path.dirname(self.path)
+        try:
+            directory = os.stat(parent)
+            token_file = os.stat(self.path)
+        except FileNotFoundError:
+            return ""
+        # Treat legacy or incorrectly permissioned tokens as needing activation,
+        # even when their contents have not changed.
+        if (
+            directory.st_uid != self.connector_uid
+            or stat.S_IMODE(directory.st_mode) != 0o700
+            or token_file.st_uid != self.connector_uid
+            or stat.S_IMODE(token_file.st_mode) != 0o400
+        ):
             return ""
         with open(self.path, encoding="utf-8") as handle:
             return handle.read().strip()
 
     def write(self, token: str) -> None:
         parent = os.path.dirname(self.path)
-        os.makedirs(parent, exist_ok=True)
-        # ISS-05 (best-effort, non-breaking): tighten permissions. Never fail sync on chmod errors.
-        for target, mode in ((parent, 0o700), (self.path, 0o600)):
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        os.chown(parent, self.connector_uid, -1)
+        os.chmod(parent, 0o700)
+        # Publish only a complete token with its final ownership and permissions.
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=parent, delete=False) as handle:
+            temporary_path = handle.name
             try:
-                if target == parent or os.path.exists(target):
-                    os.chmod(target, mode)
-            except OSError:
-                # Best-effort only (ISS-05); sync continues in-memory on failure.
-                logger.debug("ISS-05: token chmod skipped for %s", target, exc_info=False)
-        with open(self.path, "w", encoding="utf-8") as handle:
-            handle.write(token)
-        try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            logger.debug("ISS-05: token chmod skipped after write", exc_info=False)
+                handle.write(token)
+                handle.flush()
+                os.fchown(handle.fileno(), self.connector_uid, -1)
+                os.fchmod(handle.fileno(), 0o400)
+                os.replace(temporary_path, self.path)
+            finally:
+                if os.path.exists(temporary_path):
+                    os.unlink(temporary_path)
 
 
 class DockerConnectorRestarter:

@@ -54,6 +54,43 @@ def test_provision_uses_real_id_and_repeated_sync_converges_then_repairs_drift()
     assert cf.config["ingress"][0]["service"] == "http://web:80"
 
 
+@pytest.mark.parametrize("config", [None, {}, {"ingress": None, "warp-routing": {"enabled": True}}])
+def test_first_sync_with_unconfigured_tunnel(config):
+    cf = FakeCloudflare()
+    cf.config = config
+    services, _, _, _ = composition(cloudflare=cf)
+    services.sync.run_once()
+    assert services.snapshot()["status"] == "Active / Synced"
+    assert cf.config["ingress"][0]["hostname"] == "web.example.com"
+    assert cf.dns[0]["name"] == "web.example.com"
+    if config and "warp-routing" in config:
+        assert cf.config["warp-routing"] == config["warp-routing"]
+    mutations = len(cf.mutations)
+    services.sync.run_once()
+    assert len(cf.mutations) == mutations
+
+
+@pytest.mark.parametrize("response", [{"success": True, "result": None}, {"success": False, "result": None}])
+def test_null_configuration_result(response):
+    cf = FakeCloudflare()
+    request = cf.request
+
+    def read_config(endpoint, token, method="GET", data=None):
+        if endpoint.endswith("/configurations") and method == "GET":
+            return response
+        return request(endpoint, token, method=method, data=data)
+
+    cf.request = read_config
+    services, _, _, _ = composition(cloudflare=cf)
+    services.sync.run_once()
+    if response["success"]:
+        assert services.snapshot()["status"] == "Active / Synced"
+        assert cf.dns[0]["name"] == "web.example.com"
+    else:
+        assert "Error:" in services.snapshot()["status"]
+        assert not cf.mutations
+
+
 def test_ingress_failure_continues_dns_and_recovers_next_cycle():
     services, cf, _, _ = composition()
     cf.fail_ingress = True

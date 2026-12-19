@@ -187,10 +187,6 @@ class TestM2PackageASafeguards(unittest.TestCase):
                 cf_calls.append({"endpoint": endpoint, "method": method, "data": data})
                 if "/zones" in endpoint:
                     return {"result": [{"id": "z1", "account": {"id": "a1"}}]}
-                if "/cfd_tunnel" in endpoint:
-                    if "/token" in endpoint:
-                        return {"result": "fake-token"}
-                    return {"result": [{"id": "t1", "name": "cf-docker-tunnel-sync"}]}
                 if "/configurations" in endpoint:
                     return {
                         "result": {
@@ -202,6 +198,10 @@ class TestM2PackageASafeguards(unittest.TestCase):
                             }
                         }
                     }
+                if "/cfd_tunnel" in endpoint:
+                    if "/token" in endpoint:
+                        return {"result": "fake-token"}
+                    return {"result": [{"id": "t1", "name": "cf-docker-tunnel-sync"}]}
                 if "/dns_records" in endpoint:
                     return {
                         "result": [

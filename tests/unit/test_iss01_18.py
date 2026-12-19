@@ -34,12 +34,31 @@ def test_dashboard_auth_required_fails_closed():
     assert check_default(None) is True
 
 
-def test_token_file_permissions_best_effort(tmp_path):
+def test_token_file_permissions_and_legacy_migration(tmp_path):
     path = tmp_path / "sub" / "token"
-    store = FileTokenStore(str(path))
-    store.write("dummy-token")
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    path.parent.mkdir(mode=0o700)
+    path.write_text("dummy-token")
+    path.chmod(0o600)
+    store = FileTokenStore(str(path), connector_uid=os.getuid())
+    restarts = []
+
+    class Restarter:
+        def restart(self, name):
+            restarts.append(name)
+
+    executor = ChangeExecutor(None, store, Restarter(), lambda message: None)
+    executor.activate("dummy-token", lambda: "cloudflared", dry_run=False)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o400
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert path.stat().st_uid == path.parent.stat().st_uid == os.getuid()
     assert store.read() == "dummy-token"
+    assert restarts == ["cloudflared"]
+    executor.activate("dummy-token", lambda: "cloudflared", dry_run=False)
+    assert restarts == ["cloudflared"]
+    executor.activate("rotated-token", lambda: "cloudflared", dry_run=False)
+    assert store.read() == "rotated-token"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o400
+    assert restarts == ["cloudflared", "cloudflared"]
 
 
 def test_token_restart_retry_next_cycle():

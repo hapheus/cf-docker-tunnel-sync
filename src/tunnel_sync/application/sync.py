@@ -5,7 +5,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict
 
-from tunnel_sync.application.executor import ChangeExecutor, DeletionPolicy
+from tunnel_sync.application.executor import ChangeExecutor, DeletionPolicy, parse_tunnel_config
 from tunnel_sync.application.inventory import InventoryResult
 from tunnel_sync.application.ports import CloudflareReader, Notifications, SyncMetrics
 from tunnel_sync.application.reporting import Reporter
@@ -307,11 +307,8 @@ class SyncService:
             )
 
             tunnel_cfg = self.cloudflare.read(f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations", token)
-            existing_ingress = (
-                tunnel_cfg.get("result", {}).get("config", {}).get("ingress", [])
-                if isinstance(tunnel_cfg, dict) and isinstance(tunnel_cfg.get("result"), dict)
-                else []
-            )
+            current_config = parse_tunnel_config(tunnel_cfg)
+            existing_ingress = current_config.get("ingress") or []
 
             # ISS-13: batch DNS fetch (one zone CNAME list) with per-host fallback.
             dns_records_map = RemoteFetcher(self.cloudflare).fetch_dns(zone_id, domain, token, target_cname, services)
@@ -443,7 +440,6 @@ class SyncService:
             ratio = self.settings.get("MAX_DELETION_RATIO")
             deletion_policy = DeletionPolicy(max_deletions, float(ratio) if ratio else None, allow_mass_deletions)
             planned_deletions = max(plan.summary.ingress_deletes, plan.summary.dns_deletes)
-            current_config = tunnel_cfg.get("result", {}).get("config", {})
             execution = self.executor.execute(
                 plan, token, account_id, policy=deletion_policy, current_config=current_config
             )

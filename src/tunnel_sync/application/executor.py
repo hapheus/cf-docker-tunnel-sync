@@ -8,6 +8,26 @@ from tunnel_sync.application.ports import CloudflareWriter, ConnectorRestarter, 
 from tunnel_sync.domain.models import BlastRadiusExceededError, ChangePlan, DnsActionType
 
 
+def parse_tunnel_config(response: dict[str, Any]) -> dict[str, Any]:
+    """Normalize an unconfigured tunnel while rejecting failed or malformed reads."""
+    if not isinstance(response, dict) or response.get("success") is False or "result" not in response:
+        raise ValueError("Invalid Cloudflare tunnel configuration response")
+    result = response["result"]
+    if result is None:
+        return {}
+    if not isinstance(result, dict):
+        raise ValueError("Invalid Cloudflare tunnel configuration result")
+    config = result.get("config")
+    if config is None:
+        return {}
+    if not isinstance(config, dict):
+        raise ValueError("Invalid Cloudflare tunnel configuration")
+    ingress = config.get("ingress")
+    if ingress is not None and not isinstance(ingress, list):
+        raise ValueError("Invalid Cloudflare tunnel ingress rules")
+    return config
+
+
 @dataclass(frozen=True)
 class DeletionPolicy:
     maximum: int = 3
