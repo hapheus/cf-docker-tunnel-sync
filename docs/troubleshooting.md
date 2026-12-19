@@ -71,7 +71,7 @@ Use an approved/pinned diagnostic image for your environment. A successful respo
 
 ## Error 1033 or connector disconnected
 
-Inspect `cloudflared` logs first. Verify its command uses `--token-file /etc/cloudflared/token` and both gateway services mount the same token volume. Do not print the token during diagnosis.
+Inspect `cloudflared` logs first. Verify its command uses `--token-file /etc/cloudflared/token` and both gateway services mount the same token volume. Do not print the token during diagnosis. The official connector uses group ID `65532`. The synchronizer repairs the shared directory to mode `0750` and the token to `0640` with that group, including tokens written by older versions. Restart the updated synchronizer to trigger a new sync if upgrading an existing deployment.
 
 Check for token-write or connector-restart notices in sync logs. A read-only socket proxy blocks restart POSTs. After confirming the token is initialized, explicitly restart the connector if needed:
 

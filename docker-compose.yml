@@ -4,9 +4,12 @@ services:
     restart: always
     command: tunnel --no-autoupdate --protocol ${CLOUDFLARED_PROTOCOL:-auto} run --token-file /etc/cloudflared/token
     volumes:
-      - cf_token_data:/etc/cloudflared
+      - cf_token_data:/etc/cloudflared:ro
     networks:
       - cf-tunnel-net
+    depends_on:
+      cf-tunnel-sync:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -46,7 +49,7 @@ services:
     networks:
       - cf-tunnel-net
     healthcheck:
-      test: ["CMD", "python", "healthcheck.py"]
+      test: ["CMD-SHELL", "test -s /etc/cloudflared/token && python healthcheck.py"]
       interval: 10s
       timeout: 5s
       retries: 3

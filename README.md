@@ -68,7 +68,7 @@ services:
     restart: unless-stopped
     command: tunnel --no-autoupdate run --token-file /etc/cloudflared/token
     volumes:
-      - cf_token_data:/etc/cloudflared
+      - cf_token_data:/etc/cloudflared:ro
     networks:
       - cf-tunnel-net
     depends_on:
@@ -90,7 +90,7 @@ services:
     networks:
       - cf-tunnel-net
     healthcheck:
-      test: ["CMD", "python", "healthcheck.py"]
+      test: ["CMD-SHELL", "test -s /etc/cloudflared/token && python healthcheck.py"]
       interval: 10s
       timeout: 5s
       retries: 3

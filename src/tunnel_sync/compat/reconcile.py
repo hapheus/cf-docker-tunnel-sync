@@ -3,7 +3,7 @@
 import time
 import uuid
 
-from tunnel_sync.application.executor import ChangeExecutor, DeletionPolicy
+from tunnel_sync.application.executor import ChangeExecutor, DeletionPolicy, parse_tunnel_config
 from tunnel_sync.domain.models import (
     BlastRadiusExceededError as BlastRadiusExceededError,
 )
@@ -141,9 +141,7 @@ def execute_change_plan(
             response = cf_api_fn(
                 f"/accounts/{account_id}/cfd_tunnel/{plan.tunnel_id}/configurations", token, method="GET"
             )
-            current_config = response["result"]["config"]
-            if not isinstance(current_config, dict):
-                raise ValueError("Refusing ingress update without a valid remote configuration")
+            current_config = parse_tunnel_config(response)
     executor = ChangeExecutor(CloudflareWriteAdapter(cf_api_fn), None, None, log)
     executor.execute(
         plan,
